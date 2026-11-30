@@ -1,35 +1,50 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { adminLogin, checkAdminSession, clearAdminToken } from "../services/adminAuth";
 
-const ADMIN_PASSWORD = import.meta.env.VITE_ADMIN;
-const SESSION_KEY = "alertgods_admin_auth";
+// The password is checked by the scanner server, never in this file.
+// See src/services/adminAuth.js and scanner/admin_auth.js.
 
 export function adminLogout() {
-  sessionStorage.removeItem(SESSION_KEY);
+  clearAdminToken();
   window.location.hash = "/";
   window.location.reload();
 }
 
 export default function AdminGate({ children }) {
-  const [authed, setAuthed] = useState(
-    () => sessionStorage.getItem(SESSION_KEY) === "true"
-  );
+  const [authed, setAuthed] = useState(false);
+  const [checking, setChecking] = useState(true);
+  const [busy, setBusy] = useState(false);
   const [input, setInput] = useState("");
   const [error, setError] = useState("");
   const [shake, setShake] = useState(false);
 
-  function attempt() {
-    if (input.trim() === ADMIN_PASSWORD) {
-      sessionStorage.setItem(SESSION_KEY, "true");
+  // On load, reuse a saved session if the server still accepts it.
+  useEffect(() => {
+    let cancelled = false;
+    checkAdminSession().then(ok => {
+      if (!cancelled) { setAuthed(ok); setChecking(false); }
+    });
+    return () => { cancelled = true; };
+  }, []);
+
+  async function attempt() {
+    if (busy || !input.trim()) return;
+    setBusy(true);
+    try {
+      await adminLogin(input.trim());
       setAuthed(true);
-    } else {
-      setError("Incorrect password");
+    } catch (e) {
+      setError(e.message || "Incorrect password");
       setShake(true);
       setInput("");
       setTimeout(() => setShake(false), 500);
+    } finally {
+      setBusy(false);
     }
   }
 
   if (authed) return <>{children}</>;
+  if (checking) return <div style={{ minHeight: "100vh", background: "#050c18" }} />;
 
   const mono = "'JetBrains Mono','Fira Code',monospace";
 
@@ -62,9 +77,10 @@ export default function AdminGate({ children }) {
           )}
           <button
             onClick={attempt}
-            style={{ width: "100%", marginTop: 16, background: "#00c97a", color: "#030f08", border: "none", padding: 11, borderRadius: 2, fontFamily: mono, fontSize: 11, fontWeight: 600, letterSpacing: "0.1em", cursor: "pointer" }}
+            disabled={busy}
+            style={{ width: "100%", marginTop: 16, background: "#00c97a", color: "#030f08", border: "none", padding: 11, borderRadius: 2, fontFamily: mono, fontSize: 11, fontWeight: 600, letterSpacing: "0.1em", cursor: busy ? "wait" : "pointer", opacity: busy ? 0.7 : 1 }}
           >
-            ENTER →
+            {busy ? "CHECKING…" : "ENTER →"}
           </button>
         </div>
         <div style={{ textAlign: "center", marginTop: 20 }}>

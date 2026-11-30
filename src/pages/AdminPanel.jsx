@@ -3,12 +3,11 @@ import SignalComposer from "./SignalComposer";
 import AlertEngine from "./AlertEngine";
 import AlertSettings from "./AlertSettings";
 
+import { adminFetch } from "../services/adminAuth";
+
 const SCANNER_URL = import.meta.env.VITE_SCANNER_URL || "http://localhost:3001";
-// Reuses the same password that already gates this /admin page (VITE_ADMIN)
-// as the scanner's ADMIN_KEY, instead of baking a second secret into the
-// public frontend bundle. For this to work, set Railway's ADMIN_KEY env var
-// to this exact same value.
-const ADMIN_KEY = import.meta.env.VITE_ADMIN;
+// Admin requests carry the session token from the login on this page (see
+// AdminGate and src/services/adminAuth.js). No secret lives in the frontend.
 
 export default function AdminPanel({ onPublish, onNavigate, allSignals = [] }) {
   const [tab, setTab] = useState("compose");
@@ -49,13 +48,10 @@ export default function AdminPanel({ onPublish, onNavigate, allSignals = [] }) {
     setToggling(true);
     setToggleError("");
     try {
-      const res = await fetch(`${SCANNER_URL}/api/admin/${endpoint}`, {
-        method: "POST",
-        headers: { "x-admin-key": ADMIN_KEY },
-      });
+      const res = await adminFetch(`/api/admin/${endpoint}`, { method: "POST" });
       if (!res.ok) {
         throw new Error(res.status === 403
-          ? "Rejected — ADMIN_KEY on Railway doesn't match VITE_ADMIN"
+          ? "Session expired. Reload the page and log in again."
           : `Scanner returned ${res.status}`);
       }
       const data = await res.json();

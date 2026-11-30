@@ -91,4 +91,4 @@ AI signal generation with real data Claude receives a structured prompt containi
 Custom content management for education The education library uses a data-driven content schema — lessons are plain JS objects with typed blocks (text, heading, callout, table, example, quiz, chart). A central registry (lessonRegistry.js) maps modules to their first lesson for routing. Adding a lesson is two lines: create the file, import it.
 
 Zero-dependency routing Hash-based client-side routing implemented in ~20 lines using window.location.hash and a hashchange event listener. No React Router. /learn/what-is-an-option style routes handled with an if guard before the main switch.
->>>>>>> 6b045e5e418654adb57ecce31c240beef7c7a338
+

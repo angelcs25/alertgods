@@ -15,6 +15,7 @@ import { initSchwab, getAuthUrl, exchangeCode, fetchQuotes, fetchOptionsChain, i
 import { analyzeWithClaude } from "./claude.js";
 import { dispatchSignal, dispatchSkip, setSubscribers, getSubscribers, addFreeSubscriber, addProSubscriber, saveSubscribers } from "./notify.js";
 import { isMarketOpen, getMarketPhase, getScanInterval } from "./market_hours.js";
+import { loginHandler, requireAdmin } from "./admin_auth.js";
 
 config();
 
@@ -25,6 +26,10 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DATA_DIR = process.env.RAILWAY_VOLUME_MOUNT_PATH || process.env.DATA_DIR || __dirname;
 const SIGNALS_FILE    = path.join(DATA_DIR, "signals.json");
 const SUBSCRIBERS_FILE = path.join(DATA_DIR, "subscribers.json");
+// signals.json keeps only the newest 300 signals (it feeds the dashboard).
+// This file is append-only: one JSON line per signal, never trimmed, so the
+// full history survives for analysis. Download it via /api/admin/export-signals.
+const HISTORY_FILE     = path.join(DATA_DIR, "signals_history.jsonl");
 const PORT = process.env.PORT || 3001;
 
 // Tickers to scan — equities + futures.
@@ -274,6 +279,13 @@ async function runScan() {
             await saveSignals();
             console.log(`     ↳ Sent to subscribers (${dailySignalCount}/${MAX_DAILY_SIGNALS} today)`);
           }
+
+          // Written after the delivery decision, so `delivered` is final.
+          try {
+            await fs.appendFile(HISTORY_FILE, JSON.stringify(signal) + "\n");
+          } catch (e) {
+            console.error(`     ✗ Could not append to signal history: ${e.message}`);
+          }
         }
 
         await sleep(1200); // Rate limit buffer between Claude calls
@@ -322,6 +334,9 @@ function scheduleNextScan() {
 // ─── Express API ──────────────────────────────────────────────────────────────
 
 const app = express();
+// Railway sits behind a proxy; this makes req.ip the visitor's real IP, which
+// the admin login's rate limit depends on.
+app.set("trust proxy", 1);
 app.use(cors({ origin: process.env.FRONTEND_URL || "*" }));
 app.use(express.json());
 
@@ -396,7 +411,9 @@ app.get("/api/status", (req, res) => {
 app.get("/api/logs", (req, res) => res.json(scanLog.slice(0, 20)));
 app.get("/api/health", (req, res) => res.json({ ok: true, ts: new Date() }));
 
-app.post("/api/scan", async (req, res) => {
+// Admin-only: every scan calls the Claude API, which costs money, so random
+// visitors must not be able to trigger one.
+app.post("/api/scan", requireAdmin, async (req, res) => {
   if (isScanning) return res.json({ ok: false, message: "Scan already running" });
   res.json({ ok: true, message: "Scan triggered" });
   runScan();
@@ -423,17 +440,33 @@ app.post("/api/signup-free", async (req, res) => {
   }
 });
 
+// ── Admin login ───────────────────────────────────────────────────────────────
+// The /admin page sends the password here; the server checks it against
+// ADMIN_PASSWORD and returns a signed session token (see admin_auth.js).
+app.post("/api/admin/login", loginHandler);
+
+// Lets the admin page check, after a reload, that its saved token still works.
+app.get("/api/admin/check", requireAdmin, (req, res) => res.json({ ok: true }));
+
+// Admin-only: download the full signal history (one JSON object per line).
+//   curl -H "x-admin-key: <ADMIN_KEY>" https://<app>/api/admin/export-signals -o signals.jsonl
+app.get("/api/admin/export-signals", requireAdmin, async (req, res) => {
+  try {
+    res.type("text/plain").send(await fs.readFile(HISTORY_FILE, "utf8"));
+  } catch {
+    // No history file yet (first deploy with this code): fall back to the
+    // up-to-300 signals in signals.json, in the same one-per-line format.
+    res.type("text/plain").send(signals.map(s => JSON.stringify(s)).join("\n") + "\n");
+  }
+});
+
 // Admin-only: grant Pro access (Discord + dashboard) without going through
 // Stripe checkout — for yourself, testers, or anyone you want to comp.
-// Protect it by setting ADMIN_KEY in Railway; the route refuses every request
-// until that env var exists, so it's inert until you turn it on. Call once with:
+// Requires an admin session (from the /admin page) or the x-admin-key header:
 //   curl -X POST https://<your-railway-app>.up.railway.app/api/admin/add-pro \
 //     -H "Content-Type: application/json" -H "x-admin-key: <your ADMIN_KEY>" \
 //     -d '{"email":"you@example.com"}'
-app.post("/api/admin/add-pro", async (req, res) => {
-  if (!process.env.ADMIN_KEY || req.headers["x-admin-key"] !== process.env.ADMIN_KEY) {
-    return res.status(403).json({ error: "Forbidden" });
-  }
+app.post("/api/admin/add-pro", requireAdmin, async (req, res) => {
   const { phone, email } = req.body || {};
   if (!email?.trim()) return res.status(400).json({ error: "email is required" });
   try {
@@ -451,19 +484,13 @@ app.post("/api/admin/add-pro", async (req, res) => {
 // ADMIN_KEY as add-pro above. Paused state is in-memory only, so it resets to
 // running on every redeploy/restart — a normal push never leaves you stuck
 // paused by accident.
-app.post("/api/admin/pause", (req, res) => {
-  if (!process.env.ADMIN_KEY || req.headers["x-admin-key"] !== process.env.ADMIN_KEY) {
-    return res.status(403).json({ error: "Forbidden" });
-  }
+app.post("/api/admin/pause", requireAdmin, (req, res) => {
   scanningPaused = true;
   console.log("  ⏸ Scanning paused via /api/admin/pause");
   res.json({ ok: true, scanningPaused });
 });
 
-app.post("/api/admin/resume", (req, res) => {
-  if (!process.env.ADMIN_KEY || req.headers["x-admin-key"] !== process.env.ADMIN_KEY) {
-    return res.status(403).json({ error: "Forbidden" });
-  }
+app.post("/api/admin/resume", requireAdmin, (req, res) => {
   scanningPaused = false;
   console.log("  ▶ Scanning resumed via /api/admin/resume");
   res.json({ ok: true, scanningPaused });
