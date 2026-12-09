@@ -1,22 +1,3 @@
-// ─────────────────────────────────────────────────────────────────────────────
-// admin_auth.js — server-side admin login
-//
-// Why this exists: the admin password used to live in the frontend as
-// VITE_ADMIN. Every VITE_ variable is baked into the public JavaScript bundle,
-// so anyone could read it in their browser's dev tools and call admin routes
-// (e.g. /api/admin/add-pro = free Pro access).
-//
-// Now the password only ever lives on the server (Railway env vars):
-//   ADMIN_PASSWORD        what you type on the /admin page
-//   ADMIN_SESSION_SECRET  long random string used to sign login sessions
-//   ADMIN_KEY             (optional) for curl/scripts via the x-admin-key header
-//
-// Flow: the admin page POSTs the password to /api/admin/login. If it's right,
-// the server returns a signed token that expires after SESSION_HOURS. The page
-// sends it back as "Authorization: Bearer <token>" on admin requests, and
-// requireAdmin checks the signature and expiry. No database needed.
-// ─────────────────────────────────────────────────────────────────────────────
-
 import crypto from "crypto";
 
 const SESSION_HOURS = 12;
@@ -77,7 +58,7 @@ function recordFailure(ip, now = Date.now()) {
   }
 }
 
-// POST /api/admin/login  { "password": "..." }  ->  { token, expiresInHours }
+
 export function loginHandler(req, res) {
   if (!process.env.ADMIN_PASSWORD || !secret()) {
     return res.status(503).json({ error: "Admin login is not configured on the server" });
@@ -95,8 +76,7 @@ export function loginHandler(req, res) {
   res.json({ token: createToken(), expiresInHours: SESSION_HOURS });
 }
 
-// Express middleware: lets a request through only with a valid session token,
-// or with the x-admin-key header matching ADMIN_KEY (for curl/scripts).
+
 export function requireAdmin(req, res, next) {
   const auth = req.headers.authorization || "";
   if (auth.startsWith("Bearer ") && verifyToken(auth.slice(7))) return next();

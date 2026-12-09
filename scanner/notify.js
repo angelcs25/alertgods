@@ -1,7 +1,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 // ALERT DELIVERY — notify.js
 // Handles Discord webhooks
-// Futures signals are PRO ONLY
+// All signals (futures + options) go to BOTH the Free and Pro Discord channels
 // ─────────────────────────────────────────────────────────────────────────────
 
 import fs from "fs/promises";
@@ -14,11 +14,6 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DATA_DIR = process.env.RAILWAY_VOLUME_MOUNT_PATH || process.env.DATA_DIR || __dirname;
 const SUBSCRIBERS_FILE = path.join(DATA_DIR, "subscribers.json");
 
-// ─── Subscriber list ──────────────────────────────────────────────────────────
-// Source of truth on disk is subscribers.json (mounted volume). Pro subscribers
-// are added/removed by the Stripe webhook (see stripe.js). Free subscribers are
-// added here directly by the /api/signup-free route in scanner.js.
-// Format: { free: [{email, name, discord, added_at}], pro: [{phone, email, added_at}] }
 
 let subscribers = { free: [], pro: [] };
 
@@ -30,8 +25,6 @@ export function getSubscribers() {
   return subscribers;
 }
 
-// Shared persistence — anything that mutates `subscribers` should call this
-// afterward so the change survives a restart/redeploy.
 export async function saveSubscribers() {
   await fs.writeFile(SUBSCRIBERS_FILE, JSON.stringify(subscribers, null, 2));
 }
@@ -47,11 +40,7 @@ export function removeProSubscriber(phone) {
   subscribers.pro = subscribers.pro.filter(s => s.phone !== phone);
 }
 
-// ─── Free subscribers ─────────────────────────────────────────────────────────
-// Called by POST /api/signup-free (scanner.js) when someone submits the free
-// signup form. Dedupes by email so a repeat submission just updates the record
-// instead of creating a duplicate. Persists immediately so this data is never
-// only sitting in Formspree/Discord — it lives on your own server.
+
 
 export function addFreeSubscriber(email, name, discord) {
   const normalized = email.toLowerCase().trim();
@@ -173,23 +162,13 @@ export async function dispatchSignal(signal) {
   // Always log to admin channel
   await sendAdminDiscord(signal).catch(e => console.error("Admin Discord failed:", e.message));
 
-  if (isFutures) {
-    // FUTURES — PRO ONLY: Pro Discord. SMS delivery was removed (Twilio
-    // restricts stock/trade-alert content), so futures signals are
-    // Discord-only for now.
-    console.log(`  [Notify] Futures signal — Pro only delivery (Discord)`);
-    await Promise.allSettled([
-      sendProDiscord(signal),
-    ]);
-  } else {
-    // OPTIONS — Free Discord + Pro Discord. No SMS for options anymore —
-    // the full writeup lives on Discord and doesn't cost a text per signal.
-    console.log(`  [Notify] Options signal — Free + Pro Discord delivery`);
-    await Promise.allSettled([
-      sendFreeDiscord(signal),
-      sendProDiscord(signal),
-    ]);
-  }
+  // Every signal — futures and options — goes to the Free and Pro Discord
+  // channels. (Futures used to be Pro-only.)
+  console.log(`  [Notify] ${isFutures ? "Futures" : "Options"} signal — Free + Pro Discord delivery`);
+  await Promise.allSettled([
+    sendFreeDiscord(signal),
+    sendProDiscord(signal),
+  ]);
 }
 
 // Dispatch for skip events (admin only)
@@ -219,11 +198,9 @@ function buildResolutionEmbed(signal) {
 }
 
 export async function dispatchResolution(signal) {
-  const isFutures = signal.isFutures || signal.ticker?.startsWith("/");
   const embed = buildResolutionEmbed(signal);
-  const webhooks = isFutures
-    ? [process.env.DISCORD_WEBHOOK_PRO]
-    : [process.env.DISCORD_WEBHOOK_FREE, process.env.DISCORD_WEBHOOK_PRO];
+  // Win/loss follow-ups go to both channels, same as the signals themselves.
+  const webhooks = [process.env.DISCORD_WEBHOOK_FREE, process.env.DISCORD_WEBHOOK_PRO];
 
   await Promise.allSettled(
     webhooks.filter(Boolean).map(webhook =>
@@ -235,4 +212,4 @@ export async function dispatchResolution(signal) {
     )
   );
   console.log(`  [Discord] Resolution posted for ${signal.ticker}: ${signal.status}`);
-}
+}

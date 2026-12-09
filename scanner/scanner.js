@@ -32,8 +32,11 @@ const SUBSCRIBERS_FILE = path.join(DATA_DIR, "subscribers.json");
 const HISTORY_FILE     = path.join(DATA_DIR, "signals_history.jsonl");
 const PORT = process.env.PORT || 3001;
 
-// Tickers to scan — equities + futures.
-const EQUITY_TICKERS  = ["SPY","QQQ","AAPL","NVDA","AMD","AVGO"];
+// Tickers to scan — futures (/NQ, /ES) are the focus.
+// Equities are switched OFF by default. To bring SPY/QQQ/etc. back without a
+// code change, set SCAN_EQUITIES=true in the scanner's environment.
+const SCAN_EQUITIES   = process.env.SCAN_EQUITIES === "true";
+const EQUITY_TICKERS  = SCAN_EQUITIES ? ["SPY","QQQ","AAPL","NVDA","AMD","AVGO"] : [];
 const FUTURES_ROOTS = ["ES", "NQ"]; // PRO ONLY — resolved to the live front-month contract each scan
 const SKIP_IN_MID     = ["AAPL","AMD","AVGO"]; // too erratic mid-day for 0DTE
 
@@ -45,12 +48,7 @@ let scanTimer  = null;
 let stats      = { totalScans: 0, signalsGenerated: 0, signalsSkipped: 0, signalsThrottled: 0, lastScan: null };
 
 // ─── Repeat-signal cooldown ─────────────────────────────────────────────────
-// Without this, a trending ticker clears Claude's bar on every single scan
-// cycle (every 5min during OPEN/POWER_HOUR) and re-signals the *same* move
-// over and over — e.g. QQQ BUY PUT at 9:37, 9:44, and 9:51 for the same
-// sell-off. This suppresses a same-direction repeat on a ticker within the
-// cooldown window; a genuine reversal (side or type flips) still fires.
-// Tune with SIGNAL_COOLDOWN_MINUTES in Railway — no code change needed.
+
 const SIGNAL_COOLDOWN_MS = (parseInt(process.env.SIGNAL_COOLDOWN_MINUTES) || 30) * 60 * 1000;
 let lastSignalByTicker = {}; // { SPY: { side: "BUY", type: "PUT", at: <ms epoch> } }
 
@@ -62,33 +60,13 @@ function isRepeatSignal(ticker, side, type) {
 }
 
 // ─── Manual pause ────────────────────────────────────────────────────────────
-// A hand toggle for "I've got what I wanted today, stop spending on this" —
-// independent of the daily cap below. Flips scanning off/on without touching
-// Railway at all: the server keeps running (dashboard, signups, Stripe
-// webhook all still work), it just stops calling Schwab/Claude until you
-// resume it. Resets to false on every redeploy/restart, so a normal push
-// never accidentally leaves it paused — and also resets automatically at the
-// next ET trading day (see checkDailyReset() below), so if you pause it and
-// forget to resume, the most it ever costs you is the rest of that one day,
-// not every day after it silently. Toggle it with:
 //   POST /api/admin/pause  -H "x-admin-key: <ADMIN_KEY>"
 //   POST /api/admin/resume -H "x-admin-key: <ADMIN_KEY>"
 let scanningPaused = false;
 
 // ─── Daily signal cap + quality floor ───────────────────────────────────────
-// The cooldown above only blocks the SAME ticker/direction combo — it doesn't
-// cap the total number of signals across every ticker and every scan cycle,
-// which is how a busy day turns into 15-20+ alerts. This adds two levers:
-// MIN_DISPATCH_CONFIDENCE holds back anything that cleared Claude's own (much
-// lower) per-phase minimum but isn't actually a top-tier setup, and
-// MAX_DAILY_SIGNALS stops dispatching to subscribers once that many have gone
-// out today — and once the cap is hit, runScan() below skips analysis
-// entirely for the rest of the day, which also stops paying for Claude calls
-// on tickers whose signals would just get held back anyway. Held-back signals
-// still log to the admin channel so you keep visibility. Resets automatically
-// at the next ET calendar day. Tune both with MAX_DAILY_SIGNALS /
 // MIN_DISPATCH_CONFIDENCE in Railway — no code change needed.
-const MAX_DAILY_SIGNALS = parseInt(process.env.MAX_DAILY_SIGNALS) || 9;
+const MAX_DAILY_SIGNALS = parseInt(process.env.MAX_DAILY_SIGNALS) || 13;
 const MIN_DISPATCH_CONFIDENCE = parseInt(process.env.MIN_DISPATCH_CONFIDENCE) || 72;
 let dailySignalCount = 0;
 let dailySignalDate = null;
@@ -266,9 +244,7 @@ async function runScan() {
           } else if (phase === "EARLY_OPEN") {
             // First 20min after the bell — deliberately never dispatched,
             // regardless of confidence. Spreads are wide and direction isn't
-            // set yet right off the open, so this window exists to have eyes
-            // on the market without acting on the chop. Console only, same
-            // reasoning as the confidence hold above.
+            // set yet right off the open (max risk for trades getting reversed)
             console.log(`     ↳ Held: within the first 20min of the open (9:30-9:50 ET) — chop window, never dispatched`);
           } else if (dailySignalCount >= MAX_DAILY_SIGNALS) {
             console.log(`     ↳ Held: daily cap of ${MAX_DAILY_SIGNALS} signals already reached`);

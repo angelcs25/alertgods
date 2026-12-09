@@ -1,30 +1,4 @@
-// ─────────────────────────────────────────────────────────────────────────────
-// MARKET HOURS & SCAN INTERVALS
-// All times in US Eastern (ET) — market timezone
-// ─────────────────────────────────────────────────────────────────────────────
-
-// Market phases and their scan intervals:
-//
-// CLOSED       all other times incl. 12:00am–9:30 AM ET → no scans at all —
-//                                   no Schwab calls, no Claude calls, no
-//                                   cost, nothing before the bell. Previously
-//                                   a "PRE_MARKET" phase scanned (and could
-//                                   dispatch real signals!) starting at
-//                                   6:00 AM — that's gone.
-// EARLY_OPEN   9:30–9:50 AM ET    → scans every 10 min like OPEN below, but
-//                                   signals are deliberately held back from
-//                                   subscribers (see scanner.js) — spreads
-//                                   are wide and direction isn't set yet
-//                                   right off the bell, so this window exists
-//                                   purely to have eyes on the open without
-//                                   acting on the first 20min of chop.
-// OPEN         9:50–11:30 AM ET   → scan every 10 min, signals go out normally
-// MID          11:30 AM–3:00 PM   → scan every 30 min (midday grind)
-// POWER_HOUR   3:00–4:00 PM ET    → scan every 15 min (volume surges into
-//                                   close, but every 5min here was most of
-//                                   the daily Claude API cost for little
-//                                   extra benefit — 15min still catches the
-//                                   close-session move)
+//define the open, mid day and power hour phases for the day.
 
 const SCAN_INTERVALS = {
   EARLY_OPEN:  10 * 60 * 1000,  // 10 minutes — scans, but dispatch is held back
