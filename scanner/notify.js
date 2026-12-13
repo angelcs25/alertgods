@@ -182,14 +182,21 @@ export async function dispatchSkip(ticker, reason) {
 // alert, and keeping it out of SMS avoids adding to text volume.
 
 function buildResolutionEmbed(signal) {
+  const entry = String(signal.price ?? "").replace(/^\$/, ""); // price already carries a "$"
   const won = signal.status === "won";
+  const expired = signal.status === "expired";
+  const pts = signal.pnlPoints != null ? `${signal.pnlPoints > 0 ? "+" : ""}${signal.pnlPoints} pts` : "";
+  const title = won ? "✅ WIN" : expired ? "⏱ CLOSED AT EXPIRY" : "🛑 STOPPED OUT";
+  const exitLabel = won ? "Target Hit" : expired ? "Closed At" : "Stop Hit";
   return {
-    color: won ? 0x00c97a : 0xe05050,
-    title: `${won ? "✅ WIN" : "🛑 STOPPED OUT"} — ${signal.ticker} ${signal.side} ${signal.type}`,
-    description: `Entry $${signal.price} → ${won ? "target" : "stop"} hit at $${signal.resolvedPrice}. Pausing new ${signal.ticker} signals for a bit before scanning it again — trade the moves you already have, don't chase the next one.`,
+    color: won ? 0x00c97a : expired ? 0x8a8f98 : 0xe05050,
+    title: `${title} — ${signal.ticker} ${signal.side} ${signal.type}`,
+    description: expired
+      ? `Entry $${entry} → neither target nor stop hit before expiry. Closed at $${signal.resolvedPrice} (${pts}).`
+      : `Entry $${entry} → ${won ? "target" : "stop"} hit at $${signal.resolvedPrice} (${pts}).`,
     fields: [
-      { name: "Entry", value: `$${signal.price}`, inline: true },
-      { name: won ? "Target Hit" : "Stop Hit", value: `$${signal.resolvedPrice}`, inline: true },
+      { name: "Entry", value: `$${entry}`, inline: true },
+      { name: exitLabel, value: `$${signal.resolvedPrice}`, inline: true },
       { name: "Strategy", value: signal.strategy || "—", inline: true },
     ],
     footer: { text: "AlertGods Signal Engine · Trade at your own risk" },

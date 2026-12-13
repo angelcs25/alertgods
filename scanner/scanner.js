@@ -16,6 +16,7 @@ import { analyzeWithClaude } from "./claude.js";
 import { dispatchSignal, dispatchSkip, setSubscribers, getSubscribers, addFreeSubscriber, addProSubscriber, saveSubscribers } from "./notify.js";
 import { isMarketOpen, getMarketPhase, getScanInterval } from "./market_hours.js";
 import { loginHandler, requireAdmin } from "./admin_auth.js";
+import { startTracker, toCsv } from "./tracker.js";
 
 config();
 
@@ -436,6 +437,20 @@ app.get("/api/admin/export-signals", requireAdmin, async (req, res) => {
   }
 });
 
+// Admin-only: download graded futures signals (won / lost / expired) as a
+// CSV you can open in Excel or load into Power BI.
+//   curl -H "x-admin-key: <ADMIN_KEY>" https://<app>/api/admin/export-results -o signal_results.csv
+app.get("/api/admin/export-results", requireAdmin, async (req, res) => {
+  let rows = [];
+  try {
+    rows = (await fs.readFile(path.join(DATA_DIR, "signal_results.jsonl"), "utf8"))
+      .split("\n").filter(Boolean).map(l => JSON.parse(l));
+  } catch { /* no results yet */ }
+  res.type("text/csv")
+    .set("Content-Disposition", 'attachment; filename="signal_results.csv"')
+    .send(toCsv(rows));
+});
+
 // Admin-only: grant Pro access (Discord + dashboard) without going through
 // Stripe checkout — for yourself, testers, or anyone you want to comp.
 // Requires an admin session (from the /admin page) or the x-admin-key header:
@@ -538,6 +553,7 @@ app.get("/api/chain", async (req, res) => {
 async function start() {
   await loadData();
   await initSchwab();
+  startTracker({ getSignals: () => signals, saveSignals, dataDir: DATA_DIR });
 
   app.listen(PORT, () => {
     console.log(`\n◈ ALERTGODS SCANNER`);

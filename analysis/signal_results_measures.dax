@@ -1,0 +1,61 @@
+// AlertGods — futures signal results (DAX measures)
+// Table name: signal_results  (load analysis/signal_results.csv, or the CSV
+// from /api/admin/export-results). Create a blank table named _Measures and
+// add each of these as a New measure.
+
+Signals = COUNTROWS ( signal_results )
+
+Graded Signals =
+CALCULATE ( [Signals], signal_results[status] IN { "won", "lost", "expired" } )
+
+Wins   = CALCULATE ( [Signals], signal_results[status] = "won" )
+Losses = CALCULATE ( [Signals], signal_results[status] = "lost" )
+Expired = CALCULATE ( [Signals], signal_results[status] = "expired" )
+
+// Wins out of everything that finished (expired trades count as not-a-win)
+Win Rate % = DIVIDE ( [Wins], [Graded Signals] )
+
+// Wins out of trades that hit either the target or the stop
+Target-vs-Stop Win % = DIVIDE ( [Wins], [Wins] + [Losses] )
+
+Total Points = SUM ( signal_results[pnl_points] )
+Total P&L $ (1 contract) = SUM ( signal_results[pnl_usd] )
+Avg Points per Trade = AVERAGE ( signal_results[pnl_points] )
+
+// Average result in units of risk: +1.0 = made what you risked
+Avg R = AVERAGE ( signal_results[r_multiple] )
+
+Profit Factor =
+DIVIDE (
+    CALCULATE ( SUM ( signal_results[pnl_points] ), signal_results[pnl_points] > 0 ),
+    ABS ( CALCULATE ( SUM ( signal_results[pnl_points] ), signal_results[pnl_points] < 0 ) )
+)
+
+Avg Minutes Open = AVERAGE ( signal_results[minutes_open] )
+
+// How far trades went your way / against you before closing
+Avg MFE (pts) = AVERAGE ( signal_results[mfe_points] )
+Avg MAE (pts) = AVERAGE ( signal_results[mae_points] )
+
+// Losers that were in profit by at least half the planned reward first —
+// a sign targets are too far or a break-even stop would help
+Gave-Back Losses =
+CALCULATE (
+    [Signals],
+    signal_results[status] = "lost",
+    FILTER ( signal_results, signal_results[mfe_points] >= 0.5 * signal_results[reward_pts] )
+)
+
+Avg Confidence = AVERAGE ( signal_results[confidence] )
+
+Delivered Win Rate % =
+CALCULATE ( [Win Rate %], signal_results[delivered] = TRUE () )
+
+Held-Back Win Rate % =
+CALCULATE ( [Win Rate %], signal_results[delivered] = FALSE () )
+
+// Running P&L for a line chart (date_et on the axis)
+Cumulative P&L $ =
+VAR d = MAX ( signal_results[date_et] )
+RETURN
+    CALCULATE ( [Total P&L $ (1 contract)], signal_results[date_et] <= d, ALL ( signal_results[date_et] ) )

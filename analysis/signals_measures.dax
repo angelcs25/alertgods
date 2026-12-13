@@ -1,0 +1,40 @@
+// AlertGods signals - DAX measures
+// Load signals_November_powerbi.csv as table "signals", then create a blank
+// table called _Measures and add each of these as a New measure.
+
+Signals = COUNTROWS ( signals )
+
+Delivered Signals =
+CALCULATE ( [Signals], signals[delivered] = TRUE () )
+
+Delivery Rate % =
+DIVIDE ( [Delivered Signals], [Signals] )
+
+Avg Confidence = AVERAGE ( signals[confidence] )
+
+Avg Reward:Risk = AVERAGE ( signals[reward_to_risk] )
+
+Avg Risk (pts) = AVERAGE ( signals[risk_pts] )
+
+Long % =
+DIVIDE ( CALCULATE ( [Signals], signals[direction] = "Long" ), [Signals] )
+
+Futures Signals =
+CALCULATE ( [Signals], signals[asset_class] = "Futures" )
+
+// ---------- Outcome measures ----------
+// These only return numbers once the scanner records a result per signal
+// (status = "won" / "lost"). Right now every row is "pending".
+
+Resolved Signals =
+CALCULATE ( [Signals], signals[status] IN { "won", "lost" } )
+
+Win Rate % =
+DIVIDE ( CALCULATE ( [Signals], signals[status] = "won" ), [Resolved Signals] )
+
+// Expected points per trade = win% x avg reward - loss% x avg risk
+Expectancy (pts) =
+VAR w = [Win Rate %]
+RETURN
+    w * CALCULATE ( AVERAGE ( signals[reward_pts] ), signals[status] = "won" )
+        - ( 1 - w ) * CALCULATE ( AVERAGE ( signals[risk_pts] ), signals[status] = "lost" )
