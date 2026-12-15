@@ -110,6 +110,10 @@ async function loadData() {
     console.log(`  Loaded ${signals.length} saved signals`);
   } catch { signals = []; }
 
+  dailySignalDate = getETDateString();
+  dailySignalCount = signals.filter(s => s.delivered && etDateStringOf(s.ts) === dailySignalDate).length;
+  console.log(`  Daily signals already sent today: ${dailySignalCount}/${MAX_DAILY_SIGNALS}`);
+  
   try {
     const subs = JSON.parse(await fs.readFile(SUBSCRIBERS_FILE, "utf8"));
     setSubscribers(subs);
@@ -350,15 +354,9 @@ app.get("/api/signals", (req, res) => {
   const { plan = "free", limit = 100 } = req.query;
   const today = getETDateString();
 
-  // Only ever show subscribers what actually went out to Discord TODAY — a
+  // Only show subscribers what actually went out to Discord TODAY — a
   // signal held back by the confidence floor or the daily cap still lives in
-  // `signals` (for your own records), but it was never delivered, so it
-  // shouldn't show up as if it had been. This used to just return the most
-  // recent `limit` delivered signals with no date filter at all, so on a day
-  // where fewer than `limit` signals have gone out (now capped at just a
-  // handful via MAX_DAILY_SIGNALS), the dashboard quietly backfilled the
-  // rest of the feed with days-old signals — which is exactly why it looked
-  // like it was still showing the very first trades it ever alerted.
+  // `signals` (for your own records), but it was never delivered
   let filtered = signals.filter(s => s.delivered && etDateStringOf(s.ts) === today);
 
   // Gate futures signals to Pro only
@@ -451,12 +449,6 @@ app.get("/api/admin/export-results", requireAdmin, async (req, res) => {
     .send(toCsv(rows));
 });
 
-// Admin-only: grant Pro access (Discord + dashboard) without going through
-// Stripe checkout — for yourself, testers, or anyone you want to comp.
-// Requires an admin session (from the /admin page) or the x-admin-key header:
-//   curl -X POST https://<your-railway-app>.up.railway.app/api/admin/add-pro \
-//     -H "Content-Type: application/json" -H "x-admin-key: <your ADMIN_KEY>" \
-//     -d '{"email":"you@example.com"}'
 app.post("/api/admin/add-pro", requireAdmin, async (req, res) => {
   const { phone, email } = req.body || {};
   if (!email?.trim()) return res.status(400).json({ error: "email is required" });
@@ -470,11 +462,7 @@ app.post("/api/admin/add-pro", requireAdmin, async (req, res) => {
   }
 });
 
-// Admin-only: manually pause/resume scanning — for "I've got what I wanted
-// today, stop spending on this" without touching Railway at all. Same
-// ADMIN_KEY as add-pro above. Paused state is in-memory only, so it resets to
-// running on every redeploy/restart — a normal push never leaves you stuck
-// paused by accident.
+
 app.post("/api/admin/pause", requireAdmin, (req, res) => {
   scanningPaused = true;
   console.log("  ⏸ Scanning paused via /api/admin/pause");
@@ -503,9 +491,7 @@ app.post("/api/verify", (req, res) => {
   if (isPro)  return res.json({ email: normalized, plan: "pro" });
   if (isFree) return res.json({ email: normalized, plan: "free" });
 
-  // Not in either list — genuinely unknown email. Free signups are persisted
-  // immediately by POST /api/signup-free, so a legit free subscriber should
-  // already be in subs.free by the time this is called.
+
   return res.json({ email: normalized, plan: "none" });
 });
 
