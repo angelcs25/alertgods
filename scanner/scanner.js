@@ -37,9 +37,9 @@ const PORT = process.env.PORT || 3001;
 // Equities are switched OFF by default. To bring SPY/QQQ/etc. back without a
 // code change, set SCAN_EQUITIES=true in the scanner's environment.
 const SCAN_EQUITIES   = process.env.SCAN_EQUITIES === "true";
-const EQUITY_TICKERS  = SCAN_EQUITIES ? ["SPY","QQQ","AAPL","NVDA","AMD","AVGO"] : [];
+const EQUITY_TICKERS  = SCAN_EQUITIES ? ["SPY","QQQ","AAPL","NVDA","TSLA","AVGO"] : [];
 const FUTURES_ROOTS = ["ES", "NQ"]; // PRO ONLY — resolved to the live front-month contract each scan
-const SKIP_IN_MID     = ["AAPL","AMD","AVGO"]; // too erratic mid-day for 0DTE
+const SKIP_IN_MID     = ["AAPL","AVGO"]; // too erratic mid-day for 0DTE
 
 let signals    = [];
 let scanLog    = [];
@@ -67,7 +67,7 @@ let scanningPaused = false;
 
 // ─── Daily signal cap + quality floor ───────────────────────────────────────
 // MIN_DISPATCH_CONFIDENCE in Railway — no code change needed.
-const MAX_DAILY_SIGNALS = parseInt(process.env.MAX_DAILY_SIGNALS) || 13;
+const MAX_DAILY_SIGNALS = parseInt(process.env.MAX_DAILY_SIGNALS) || 15;
 const MIN_DISPATCH_CONFIDENCE = parseInt(process.env.MIN_DISPATCH_CONFIDENCE) || 72;
 let dailySignalCount = 0;
 let dailySignalDate = null;
