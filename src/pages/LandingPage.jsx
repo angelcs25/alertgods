@@ -5,13 +5,6 @@ const SITE_DESCRIPTION = "Free AI-powered options and futures trade signals deli
 
 const NAV_LINKS = ["About", "Learn to Trade", "Pricing"];
 
-const STATS = [
-  { value: "74.2%", label: "Win Rate", sub: "Last 90 days" },
-  { value: "3.8x", label: "Avg Risk/Reward", sub: "Per signal" },
-  { value: "1,240+", label: "Signals Sent", sub: "This year" },
-  { value: "94%", label: "Delivery Rate", sub: "Discord" },
-];
-
 const RECENT_TRADES = [
   { ticker: "SPY 480C", type: "CALL", entry: "4.20", exit: "9.85", gain: "+134%", date: "Jan 14", tf: "0DTE" },
   { ticker: "NVDA 620P", type: "PUT",  entry: "3.10", exit: "7.40", gain: "+138%", date: "Jan 13", tf: "1DTE" },
@@ -130,15 +123,7 @@ function DashboardPreview() {
           <span>{new Date().toLocaleTimeString("en-US", { hour12: false })}</span>
         </div>
       </div>
-      {/* Fake stat strip */}
-      <div style={{ display: "flex", borderBottom: "1px solid #0d1117" }}>
-        {[["WIN RATE","74.2%","#00c97a"],["SIGNALS","42","#4a9adf"],["AVG CONF","81%","#e0a030"],["SESSION P&L","+8.4%","#00c97a"]].map(([l,v,c]) => (
-          <div key={l} style={{ flex:1, padding:"10px 12px", borderRight:"1px solid #0d1117" }}>
-            <div style={{ fontSize:8, color:"#2a3a4a", letterSpacing:"0.12em", marginBottom:4 }}>{l}</div>
-            <div style={{ fontSize:16, color:c, fontWeight:500 }}>{v}</div>
-          </div>
-        ))}
-      </div>
+
       {/* Col headers */}
       <div style={{ display:"grid", gridTemplateColumns:"60px 52px 70px 1fr 44px", gap:"0 10px", padding:"5px 14px", fontSize:8, color:"#2a3a4a", letterSpacing:"0.1em", background:"#0a0e14", borderBottom:"1px solid #111820" }}>
         <span>TICKER</span><span>SIDE</span><span>PRICE</span><span>STRATEGY · CONFIDENCE</span><span>TF</span>
@@ -557,14 +542,6 @@ export default function LandingPage({ onNavigate = () => {} }) {
                 <button className="cta-primary" onClick={() => onNavigate("/dashboard")}>Join Now</button>
               </div>
 
-              <div className="hero-stats" style={{ display: "flex", gap: 28, flexWrap: "wrap" }}>
-                {[["74.2%","Win rate"],["3.8x","Avg R/R"],["1,240+","Signals sent"]].map(([v,l]) => (
-                  <div key={l}>
-                    <div style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 20, fontWeight: 600, color: "#c8d8e8" }}>{v}</div>
-                    <div style={{ fontSize: 11, color: "#3a5a7a", marginTop: 2 }}>{l}</div>
-                  </div>
-                ))}
-              </div>
             </div>
 
             {/* Right: dashboard preview */}
@@ -573,27 +550,13 @@ export default function LandingPage({ onNavigate = () => {} }) {
               <div className="dash-hint">⟷ Swipe to see the full table</div>
               <DashboardPreview />
               <div style={{ position: "absolute", bottom: -12, left: "50%", transform: "translateX(-50%)", fontFamily: "'JetBrains Mono', monospace", fontSize: 9, color: "#2a4a6a", letterSpacing: "0.15em", whiteSpace: "nowrap" }}>
-                ↑ LIVE SUBSCRIBER DASHBOARD
+                ↑ SAMPLE DASHBOARD
               </div>
             </div>
           </div>
         </div>
       </section>
 
-      {/* ── STATS STRIP ── */}
-      <section style={{ borderTop: "1px solid #0a1828", borderBottom: "1px solid #0a1828", background: "#060d18" }}>
-        <div className="stats-grid" style={{ maxWidth: 1100, margin: "0 auto", display: "grid", gridTemplateColumns: "repeat(4, 1fr)" }}>
-          {STATS.map((s, i) => (
-            <AnimSection key={i} delay={i * 0.1}>
-              <div style={{ padding: "32px 24px", borderRight: i < 3 ? "1px solid #0a1828" : "none", textAlign: "center" }}>
-                <div style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 32, fontWeight: 600, color: "#00c97a", marginBottom: 6 }}>{s.value}</div>
-                <div style={{ fontSize: 13, color: "#c8d8e8", fontWeight: 500, marginBottom: 4 }}>{s.label}</div>
-                <div style={{ fontSize: 11, color: "#3a5a7a" }}>{s.sub}</div>
-              </div>
-            </AnimSection>
-          ))}
-        </div>
-      </section>
 
       {/* ── WHAT IS ALERTGODS ── */}
       <section className="pad-section" style={{ padding: "100px 40px", maxWidth: 1100, margin: "0 auto" }}>
